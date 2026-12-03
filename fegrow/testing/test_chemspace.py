@@ -2,6 +2,7 @@ import copy
 import pathlib
 import random
 import tempfile
+from unittest.mock import patch
 
 import pandas
 import prody
@@ -623,3 +624,65 @@ def test_ligand_intramolecular_mlp_requires_processes(
     error_msg = str(exc_info.value)
     assert "processes=True" in error_msg
     assert "ML-based" in error_msg or "ligand intramolecular" in error_msg
+
+
+# Module level, so Dask pickles the function by reference and the in-process
+# (processes=False) workers append to this same list.
+_EVALUATE_CALLS = []
+
+
+def _fake_evaluate_atomic(*args, **kwargs):
+    _EVALUATE_CALLS.append(kwargs)
+    return None, {"score": 1.0}
+
+
+def test_evaluate_forwards_mlp_args(
+    RGroups, sars_scaffold_chunk_sdf, rec_7l10_final_path
+):
+    """evaluate passes the MLP name and kwargs on to each _evaluate_atomic job."""
+    chemspace = ChemSpace(dask_local_cluster_kwargs={"processes": False})
+    R_group_ethanol = RGroups[RGroups.Name == "*CCO"].Mol.item()
+    chemspace.add_scaffold(sars_scaffold_chunk_sdf, 8)
+    chemspace.add_rgroups([R_group_ethanol])
+    chemspace.add_protein(rec_7l10_final_path)
+
+    _EVALUATE_CALLS.clear()
+
+    # threads keep the fake in this process; pretend processes=True to pass the MLP check
+    with (
+        patch.object(chemspace._dask_cluster, "processes", True),
+        patch("fegrow.package._evaluate_atomic", _fake_evaluate_atomic),
+        patch("fegrow.package.RMol._check_download_gnina"),
+    ):
+        chemspace.evaluate(
+            [0],
+            ligand_intramolecular_mlp="aimnet2",
+            mlp_potential_kwargs={"modelPath": "my.model"},
+            mlp_system_kwargs={"precision": "double"},
+        )
+
+    assert len(_EVALUATE_CALLS) == 1
+    assert _EVALUATE_CALLS[0]["ligand_intramolecular_mlp"] == "aimnet2"
+    assert _EVALUATE_CALLS[0]["mlp_potential_kwargs"] == {"modelPath": "my.model"}
+    assert _EVALUATE_CALLS[0]["mlp_system_kwargs"] == {"precision": "double"}
+
+
+def test_evaluate_defaults_to_no_mlp(
+    RGroups, sars_scaffold_chunk_sdf, rec_7l10_final_path
+):
+    """Without ligand_intramolecular_mlp, evaluate runs MM only (and works with threads)."""
+    chemspace = ChemSpace(dask_local_cluster_kwargs={"processes": False})
+    R_group_ethanol = RGroups[RGroups.Name == "*CCO"].Mol.item()
+    chemspace.add_scaffold(sars_scaffold_chunk_sdf, 8)
+    chemspace.add_rgroups([R_group_ethanol])
+    chemspace.add_protein(rec_7l10_final_path)
+
+    _EVALUATE_CALLS.clear()
+
+    with (
+        patch("fegrow.package._evaluate_atomic", _fake_evaluate_atomic),
+        patch("fegrow.package.RMol._check_download_gnina"),
+    ):
+        chemspace.evaluate([0])
+
+    assert _EVALUATE_CALLS[0]["ligand_intramolecular_mlp"] is None
