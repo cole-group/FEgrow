@@ -1826,6 +1826,15 @@ def _evaluate_atomic(
     :return:
     """
     if full_evaluation is not None:
+        # only pass the newer MLP options when set, so older callbacks keep working
+        mlp_kwargs = {
+            k: v
+            for k, v in {
+                "mlp_potential_kwargs": mlp_potential_kwargs,
+                "mlp_system_kwargs": mlp_system_kwargs,
+            }.items()
+            if v is not None
+        }
         return full_evaluation(
             scaffold,
             h,
@@ -1835,11 +1844,10 @@ def _evaluate_atomic(
             num_conf=50,
             minimum_conf_rms=0.5,
             ligand_intramolecular_mlp=ligand_intramolecular_mlp,
-            mlp_potential_kwargs=mlp_potential_kwargs,
-            mlp_system_kwargs=mlp_system_kwargs,
             ani=ani,
             platform="CPU",
             skip_optimisation=False,
+            **mlp_kwargs,
         )
 
     params = Chem.SmilesParserParams()

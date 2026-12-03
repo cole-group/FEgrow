@@ -686,3 +686,33 @@ def test_evaluate_defaults_to_no_mlp(
         chemspace.evaluate([0])
 
     assert _EVALUATE_CALLS[0]["ligand_intramolecular_mlp"] is None
+
+
+def test_full_evaluation_old_signature_still_works():
+    """Callbacks without **kwargs only get the MLP options when they are set."""
+    from fegrow.package import _evaluate_atomic
+
+    def old_callback(
+        scaffold,
+        h,
+        smiles,
+        pdb_filename,
+        scoring_function=None,
+        num_conf=50,
+        minimum_conf_rms=0.5,
+        ligand_intramolecular_mlp=None,
+        ani=None,
+        platform="CPU",
+        skip_optimisation=False,
+    ):
+        return "ok"
+
+    assert _evaluate_atomic("s", "C", "rec.pdb", full_evaluation=old_callback) == "ok"
+    with pytest.raises(TypeError):
+        _evaluate_atomic(
+            "s",
+            "C",
+            "rec.pdb",
+            mlp_system_kwargs={"precision": "double"},
+            full_evaluation=old_callback,
+        )

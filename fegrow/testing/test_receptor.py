@@ -1,3 +1,4 @@
+import inspect
 from unittest.mock import patch
 
 import numpy as np
@@ -118,3 +119,12 @@ def test_optimise_in_receptor_forwards_mlp_args(
     assert kwargs["potential_kwargs"] == {"modelPath": "my.model"}
     assert kwargs["system_kwargs"] == {"precision": "double"}
     assert len(kwargs["atoms"]) == rmol.GetNumAtoms()
+
+
+def test_optimise_in_receptor_positional_args_unchanged():
+    """The MLP kwargs are keyword-only, so old positional calls still bind as before."""
+    bound = inspect.signature(optimise_in_receptor).bind(
+        "lig", "rec.pdb", "openff", None, 0.6, 2.0
+    )
+    assert bound.arguments["sigma_scale_factor"] == 0.6
+    assert bound.arguments["relative_permittivity"] == 2.0

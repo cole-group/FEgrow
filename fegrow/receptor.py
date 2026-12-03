@@ -139,14 +139,15 @@ def optimise_in_receptor(
     receptor_file: Union[str, app.PDBFile],
     ligand_force_field: ForceField,
     ligand_intramolecular_mlp: Optional[str] = None,
-    mlp_potential_kwargs: Optional[dict] = None,
-    mlp_system_kwargs: Optional[dict] = None,
     sigma_scale_factor: float = 0.8,
     relative_permittivity: float = 4,
     water_model: str = "tip3p.xml",
     platform_name: str = "CPU",
     ligand_indices_to_freeze: Optional[list[int]] = None,
     use_ani: Optional[bool] = None,
+    *,
+    mlp_potential_kwargs: Optional[dict] = None,
+    mlp_system_kwargs: Optional[dict] = None,
 ) -> Tuple[Chem.Mol, List[float]]:
     """
     For each of the input molecule conformers optimise the system using the chosen force field with the receptor held fixed.
