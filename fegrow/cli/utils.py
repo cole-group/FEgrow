@@ -81,7 +81,7 @@ class Settings(BaseModel):
                 "  - Old: use_ani=false\n"
                 "  - New: ligand_intramolecular_mlp=None\n\n"
                 "Any OpenMM-ML model name can be used, e.g. 'ani2x', 'mace-off23-small', "
-                "'aimnet2' or 'egret-1'."
+                "'aimnet2' or others, and also 'egret-1'."
             )
 
 
