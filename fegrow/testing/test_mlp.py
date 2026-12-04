@@ -8,7 +8,7 @@ import pytest
 from openff.toolkit import Molecule
 from openmmml import MLPotential
 
-from fegrow.mlp import create_mixed_system, get_mlp
+from fegrow.mlp import create_mixed_system
 
 # Models checked end to end, with the package each one needs.
 MODELS_TO_TEST = {
@@ -55,16 +55,10 @@ def test_models_create_mixed_system(name, package):
     assert mixed.getNumForces() > system.getNumForces()
 
 
-def test_get_mlp_passes_kwargs():
-    with patch("fegrow.mlp.MLPotential") as mock_potential:
-        get_mlp("custom-model", modelPath="my.model")
-    mock_potential.assert_called_once_with("custom-model", modelPath="my.model")
-
-
 class TestCreateMixedSystem:
     @pytest.fixture
-    def mock_get_mlp(self):
-        with patch("fegrow.mlp.get_mlp") as mock:
+    def mock_potential(self):
+        with patch("fegrow.mlp.MLPotential") as mock:
             mock.return_value = MagicMock()
             yield mock
 
@@ -72,10 +66,10 @@ class TestCreateMixedSystem:
         defaults = dict(topology="top", system="sys", atoms=[0, 1], charge=0)
         return create_mixed_system(name, **{**defaults, **kwargs})
 
-    def _system_kwargs(self, mock_get_mlp):
-        return mock_get_mlp.return_value.createMixedSystem.call_args.kwargs
+    def _system_kwargs(self, mock_potential):
+        return mock_potential.return_value.createMixedSystem.call_args.kwargs
 
-    def test_forwards_kwargs(self, mock_get_mlp):
+    def test_forwards_kwargs(self, mock_potential):
         self._call(
             charge=1,
             device="cpu",
@@ -83,30 +77,30 @@ class TestCreateMixedSystem:
             system_kwargs={"precision": "double"},
         )
 
-        mock_get_mlp.assert_called_once_with("custom-model", modelPath="my.model")
-        mock_get_mlp.return_value.createMixedSystem.assert_called_once_with(
+        mock_potential.assert_called_once_with("custom-model", modelPath="my.model")
+        mock_potential.return_value.createMixedSystem.assert_called_once_with(
             "top", "sys", [0, 1], precision="double", charge=1, device="cpu"
         )
 
-    def test_no_device_by_default(self, mock_get_mlp):
+    def test_no_device_by_default(self, mock_potential):
         self._call()
-        assert "device" not in self._system_kwargs(mock_get_mlp)
+        assert "device" not in self._system_kwargs(mock_potential)
 
-    def test_user_system_kwargs_win(self, mock_get_mlp):
+    def test_user_system_kwargs_win(self, mock_potential):
         system_kwargs = {"charge": 2, "device": "cuda:1"}
         self._call(charge=1, device="cpu", system_kwargs=system_kwargs)
 
-        kwargs = self._system_kwargs(mock_get_mlp)
+        kwargs = self._system_kwargs(mock_potential)
         assert kwargs["charge"] == 2
         assert kwargs["device"] == "cuda:1"
         # the caller's dict is not changed
         assert system_kwargs == {"charge": 2, "device": "cuda:1"}
 
-    def test_ase_neutral_has_no_charge(self, mock_get_mlp):
+    def test_ase_neutral_has_no_charge(self, mock_potential):
         self._call(name="ase", charge=0)
-        assert "charge" not in self._system_kwargs(mock_get_mlp)
+        assert "charge" not in self._system_kwargs(mock_potential)
 
-    def test_ase_charged_warns(self, mock_get_mlp):
+    def test_ase_charged_warns(self, mock_potential):
         with pytest.warns(UserWarning, match="mlp_system_kwargs"):
             self._call(name="ase", charge=-1)
-        assert "charge" not in self._system_kwargs(mock_get_mlp)
+        assert "charge" not in self._system_kwargs(mock_potential)

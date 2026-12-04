@@ -33,6 +33,8 @@ class Settings(BaseModel):
         None,
         description="The machine-learned potential used for the ligand intramolecular interactions. "
         "Any OpenMM-ML model name can be used (e.g. 'ani2x', 'mace-off23-small', 'aimnet2', and others). "
+        "You must install the packages that the chosen model needs (e.g. 'mace-torch' for MACE models): "
+        "fegrow only installs what ANI-2x needs. "
         "If set to None, the molecular mechanics ligand_force_field is used for all ligand interactions. ",
     )
     mlp_potential_kwargs: dict[str, Any] = Field(

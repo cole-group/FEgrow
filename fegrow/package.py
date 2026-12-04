@@ -1046,6 +1046,10 @@ class ChemSpace:  # RInterface
         :param penalty:
         :param al_ignore_penalty:
         :param ligand_intramolecular_mlp: Any OpenMM-ML model name, or None for MM only.
+            You must install the packages that the chosen model needs (for example
+            `mace-torch` for MACE models): fegrow only installs what ANI-2x needs.
+            Use "ase" to supply your own ASE calculator, as
+            `mlp_system_kwargs={"calculator": calc}`.
         :param mlp_potential_kwargs: Keyword arguments for `openmmml.MLPotential`.
         :param mlp_system_kwargs: Keyword arguments for `MLPotential.createMixedSystem`.
         :param kwargs:

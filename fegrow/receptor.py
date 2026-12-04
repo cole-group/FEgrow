@@ -163,6 +163,9 @@ def optimise_in_receptor(
             The machine-learned potential (MLP) used for the ligand intramolecular interactions.
             Any model name known to the installed OpenMM-ML can be used, for example "ani2x",
             "mace-off23-small", "aimnet2" or "orb-v3-conservative-omol".
+            You must install the packages that the chosen model needs (for example
+            `mace-torch` for MACE models): fegrow only installs what ANI-2x needs.
+            Use "ase" to supply your own ASE calculator, as `mlp_system_kwargs={"calculator": calc}`.
             fegrow does not check that the MLP supports the ligand's elements or charge.
             If set to None, the molecular mechanics ligand_force_field is used for all ligand interactions.
         mlp_potential_kwargs:
