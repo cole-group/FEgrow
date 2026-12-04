@@ -612,9 +612,9 @@ class ChemSpace:  # RInterface
                 "No Dask cluster configured. Creating a local cluster of threads. "
             )
             warnings.warn(
-                "MLPs (e.g. TorchANI, mace-torch) are not threadsafe, leading to random "
-                "SEGFAULTS. Use a Dask cluster with processes as a "
-                "work around (see the documentation for an example of this workaround)."
+                "TorchANI (used for ANI-2x) is not threadsafe, leading to random "
+                "SEGFAULTS. Other MLPs have not been tested with threads. To use an MLP, "
+                "use a Dask cluster with processes (see the documentation for an example)."
             )
 
             kwargs = {
