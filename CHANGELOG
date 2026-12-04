@@ -4,7 +4,7 @@ Authors: Mateusz K. Bieniek, Ben Cree, Rachael Pirie, Joshua T. Horton, Natalie 
 **version 3.0.0**
  - Selectable machine-learned potentials (MLPs) for the ligand intramolecular energy during optimisation in the
     receptor: any OpenMM-ML model name can be given as `ligand_intramolecular_mlp` (e.g. `ani2x`,
-    `mace-off23-medium`, `aimnet2`, `orb-v3-conservative-omol`), and also `egret-1`. `mlp_potential_kwargs` and
+    `mace-off23-medium`, `aimnet2`, `orb-v3-conservative-omol`). `mlp_potential_kwargs` and
     `mlp_system_kwargs` are passed to `openmmml.MLPotential(...)` and `createMixedSystem(...)`. Models other than
     ANI-2x need their own package (e.g. `pip install mace-torch`). (#115)
  - fegrow does not check that the MLP supports the ligand's elements or charge. The ligand formal charge, and a
@@ -16,7 +16,7 @@ Authors: Mateusz K. Bieniek, Ben Cree, Rachael Pirie, Joshua T. Horton, Natalie 
  - Using an MLP with a Dask cluster now requires `processes=True`, otherwise an error is raised. (#115)
  - `fix_receptor` can protonate the receptor with UCSF Chimera via `prefer_chimera_protonation=True`
     (Chimera must be on the PATH). A warning is shown when PDBFixer is used instead. (#109)
- - New dependencies: nnpops, pooch. Now requires openmm-ml>=1.7 and openmm>=8.5.2.
+ - New dependency: nnpops. Now requires openmm-ml>=1.7 and openmm>=8.5.2.
  - Dropped support for Python < 3.11. Supported versions are 3.11 and 3.12.
 
 **version 2.0.2**

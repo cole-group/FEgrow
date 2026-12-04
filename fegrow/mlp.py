@@ -5,30 +5,12 @@ import warnings
 from typing import Any, Optional
 
 import openmm
-import pooch
 from openmm import app
 from openmmml import MLPotential
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["get_mlp", "create_mixed_system"]
-
-_EGRET1_MODEL_URL = (
-    "https://github.com/rowansci/egret-public/raw/227d6641e6851"
-    "eb1037d48712462e4ce61c1518f/compiled_models/EGRET_1.model"
-)
-_EGRET1_MODEL_HASH = "e674f134fd463c11f78fab182419bed8e0b5e1485ca4cad006fd327f9b8bf1ca"
-
-
-def _load_egret_1(**kwargs: Any) -> MLPotential:
-    """Download (once) the Egret-1 MACE model file and load it."""
-    model_path = pooch.retrieve(
-        url=_EGRET1_MODEL_URL,
-        known_hash=_EGRET1_MODEL_HASH,
-        path=pooch.os_cache("fegrow"),
-    )
-    return MLPotential("mace", modelPath=model_path, **kwargs)
-
 
 def get_mlp(name: str, **kwargs: Any) -> MLPotential:
     """
@@ -38,12 +20,9 @@ def get_mlp(name: str, **kwargs: Any) -> MLPotential:
         name:
             Any model name known to the installed OpenMM-ML, for example "ani2x",
             "mace-off23-small", "aimnet2", "aceff-2.0", "orb-v3-conservative-omol" or "ase".
-            "egret-1" is also accepted: fegrow downloads the Egret-1 model and loads it with MACE.
         kwargs:
             Keyword arguments passed to ``openmmml.MLPotential``, for example ``modelPath``.
     """
-    if name == "egret-1":
-        return _load_egret_1(**kwargs)
     return MLPotential(name, **kwargs)
 
 

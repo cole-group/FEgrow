@@ -61,20 +61,6 @@ def test_get_mlp_passes_kwargs():
     mock_potential.assert_called_once_with("custom-model", modelPath="my.model")
 
 
-def test_get_mlp_egret_downloads_model():
-    with (
-        patch(
-            "fegrow.mlp.pooch.retrieve", return_value="/cache/EGRET_1.model"
-        ) as retrieve,
-        patch("fegrow.mlp.MLPotential") as mock_potential,
-    ):
-        get_mlp("egret-1")
-
-    retrieve.assert_called_once()
-    assert {"url", "known_hash", "path"} <= retrieve.call_args.kwargs.keys()
-    mock_potential.assert_called_once_with("mace", modelPath="/cache/EGRET_1.model")
-
-
 class TestCreateMixedSystem:
     @pytest.fixture
     def mock_get_mlp(self):
