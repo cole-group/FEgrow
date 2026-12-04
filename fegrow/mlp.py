@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["get_mlp", "create_mixed_system"]
 
+
 def get_mlp(name: str, **kwargs: Any) -> MLPotential:
     """
     Get an OpenMM-ML potential.
