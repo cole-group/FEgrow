@@ -32,7 +32,7 @@ class Settings(BaseModel):
     ligand_intramolecular_mlp: Optional[str] = Field(
         None,
         description="The machine-learned potential used for the ligand intramolecular interactions. "
-        "Any OpenMM-ML model name can be used (e.g. 'ani2x', 'mace-off23-small', 'aimnet2'), and also 'egret-1'. "
+        "Any OpenMM-ML model name can be used (e.g. 'ani2x', 'mace-off23-small', 'aimnet2', and others), and also 'egret-1'. "
         "If set to None, the molecular mechanics ligand_force_field is used for all ligand interactions. ",
     )
     mlp_potential_kwargs: dict[str, Any] = Field(
