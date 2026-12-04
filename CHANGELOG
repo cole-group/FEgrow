@@ -3,13 +3,20 @@ Authors: Mateusz K. Bieniek, Ben Cree, Rachael Pirie, Joshua T. Horton, Natalie 
 
 **version 3.0.0**
  - Selectable machine-learned potentials (MLPs) for the ligand intramolecular energy during optimisation in the
-    receptor: ANI-2x, MACE-OFF23 (small, medium, large) and Egret-1. MACE models need `pip install mace-torch`. (#115)
+    receptor: any OpenMM-ML model name can be given as `ligand_intramolecular_mlp` (e.g. `ani2x`,
+    `mace-off23-medium`, `aimnet2`, `orb-v3-conservative-omol`). `mlp_potential_kwargs` and
+    `mlp_system_kwargs` are passed to `openmmml.MLPotential(...)` and `createMixedSystem(...)`. Models other than
+    ANI-2x need their own package (e.g. `pip install mace-torch`). (#115)
+ - fegrow does not check that the MLP supports the ligand's elements or charge. The ligand formal charge, and a
+    torch device matching `platform_name` (CPU or CUDA), are passed to the MLP. (#115)
+ - Fix: `ChemSpace.evaluate` now passes `ligand_intramolecular_mlp` on to the optimisation. Its default is now
+    `None` (it was `"ani2x"`, but the value was ignored, so the behaviour does not change).
  - BREAKING: the `use_ani` / `ani` arguments are removed and now raise an error. Use
     `ligand_intramolecular_mlp="ani2x"` (or `None` to disable) instead. (#115)
  - Using an MLP with a Dask cluster now requires `processes=True`, otherwise an error is raised. (#115)
  - `fix_receptor` can protonate the receptor with UCSF Chimera via `prefer_chimera_protonation=True`
     (Chimera must be on the PATH). A warning is shown when PDBFixer is used instead. (#109)
- - New dependencies: nnpops, pooch.
+ - New dependency: nnpops. Now requires openmm-ml>=1.7 and openmm>=8.5.2.
  - Dropped support for Python < 3.11. Supported versions are 3.11 and 3.12.
 
 **version 2.0.2**

@@ -293,3 +293,15 @@ def test_cli_settings_without_use_ani_works():
         ligand_intramolecular_mlp="ani2x",
     )
     assert settings.ligand_intramolecular_mlp == "ani2x"
+
+
+def test_cli_settings_accept_any_mlp():
+    """Any OpenMM-ML model name and its kwargs are accepted."""
+    settings = Settings(
+        gnina_path="/usr/bin/gnina",
+        ligand_intramolecular_mlp="aimnet2",
+        mlp_system_kwargs={"precision": "double"},
+    )
+    assert settings.ligand_intramolecular_mlp == "aimnet2"
+    assert settings.mlp_potential_kwargs == {}
+    assert settings.mlp_system_kwargs == {"precision": "double"}

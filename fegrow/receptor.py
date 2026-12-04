@@ -10,9 +10,9 @@ from pdbfixer import PDBFixer
 from rdkit import Chem
 from rdkit.Geometry.rdGeometry import Point3D
 from tqdm import tqdm
-from typing_extensions import Literal, get_args
+from typing_extensions import Literal
 
-from fegrow.mlp import AVAILABLE_ML_FORCE_FIELD_CLASSES, MLForceFieldName
+from fegrow.mlp import create_mixed_system
 
 import warnings
 
@@ -28,6 +28,7 @@ except (ImportError, ModuleNotFoundError):
     from simtk.openmm import app, openmm
 
 from openff.toolkit.topology import Molecule as OFFMolecule
+from openff.units import unit as off_unit
 
 logger = logging.getLogger(__name__)
 
@@ -137,13 +138,16 @@ def optimise_in_receptor(
     ligand: Chem.Mol,
     receptor_file: Union[str, app.PDBFile],
     ligand_force_field: ForceField,
-    ligand_intramolecular_mlp: Optional[MLForceFieldName] = None,
+    ligand_intramolecular_mlp: Optional[str] = None,
     sigma_scale_factor: float = 0.8,
     relative_permittivity: float = 4,
     water_model: str = "tip3p.xml",
     platform_name: str = "CPU",
     ligand_indices_to_freeze: Optional[list[int]] = None,
     use_ani: Optional[bool] = None,
+    *,
+    mlp_potential_kwargs: Optional[dict] = None,
+    mlp_system_kwargs: Optional[dict] = None,
 ) -> Tuple[Chem.Mol, List[float]]:
     """
     For each of the input molecule conformers optimise the system using the chosen force field with the receptor held fixed.
@@ -156,9 +160,20 @@ def optimise_in_receptor(
         ligand_force_field:
             The base ligand force field that should be used.
         ligand_intramolecular_mlp:
-            The machine learning force field that should be used for the ligand intramolecular interactions.
+            The machine-learned potential (MLP) used for the ligand intramolecular interactions.
+            Any model name known to the installed OpenMM-ML can be used, for example "ani2x",
+            "mace-off23-small", "aimnet2" or "orb-v3-conservative-omol".
+            You must install the packages that the chosen model needs (for example
+            `mace-torch` for MACE models): fegrow only installs what ANI-2x needs.
+            Use "ase" to supply your own ASE calculator, as `mlp_system_kwargs={"calculator": calc}`.
+            fegrow does not check that the MLP supports the ligand's elements or charge.
             If set to None, the molecular mechanics ligand_force_field is used for all ligand interactions.
-            Representations of available MLPs can be imported from the `fegrow.mlp` module.
+        mlp_potential_kwargs:
+            Keyword arguments passed to `openmmml.MLPotential`, for example `{"modelPath": "my.model"}`.
+        mlp_system_kwargs:
+            Keyword arguments passed to `MLPotential.createMixedSystem`. The ligand formal charge
+            ("charge") and a torch device matching platform_name ("device") are passed by default,
+            and can be overridden here.
         sigma_scale_factor:
             The factor by which all sigma values should be scaled
         relative_permittivity:
@@ -250,26 +265,15 @@ def optimise_in_receptor(
             f"{ligand_force_field} for intermolecular interactions."
         )
 
-        if ligand_intramolecular_mlp not in get_args(MLForceFieldName):
-            raise ValueError(
-                f"ligand_intramolecular_mlp must be one of {MLForceFieldName}"
-            )
-
-        # get the MLP class
-        ligand_intramolecular_mlp_class = AVAILABLE_ML_FORCE_FIELD_CLASSES[
-            ligand_intramolecular_mlp
-        ]
-
-        if not ligand_intramolecular_mlp_class.is_compatible_with_molecule(openff_mol):
-            raise ValueError(
-                f"The ligand {ligand} is not compatible with the MLP {ligand_intramolecular_mlp}"
-            )
-
-        # create the potential
-        potential = ligand_intramolecular_mlp_class.get_potential()
-        # add the potential to the system
-        complex_system = potential.createMixedSystem(
-            complex_structure.topology, system, ligand_idx
+        complex_system = create_mixed_system(
+            name=ligand_intramolecular_mlp,
+            topology=complex_structure.topology,
+            system=system,
+            atoms=ligand_idx,
+            charge=int(round(openff_mol.total_charge.m_as(off_unit.e))),
+            device={"CPU": "cpu", "CUDA": "cuda"}.get(platform_name.upper()),
+            potential_kwargs=mlp_potential_kwargs,
+            system_kwargs=mlp_system_kwargs,
         )
 
     else:  # Use the MM FF for all ligand interactions

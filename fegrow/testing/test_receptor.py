@@ -1,3 +1,6 @@
+import inspect
+from unittest.mock import patch
+
 import numpy as np
 import prody
 import pytest
@@ -83,3 +86,45 @@ def test_use_ani_parameter_raises_deprecation_error():
     error_msg = str(exc_info.value)
     assert "deprecated" in error_msg.lower()
     assert "ligand_intramolecular_mlp" in error_msg
+
+
+def test_optimise_in_receptor_forwards_mlp_args(
+    sars_scaffold_chunk_sdf, rec_7l10_final_path
+):
+    """The MLP name, kwargs, ligand charge and device reach create_mixed_system."""
+    rgroup = Chem.AddHs(Chem.MolFromSmiles("[*]N[CH3]"))
+    rmol = build_molecule(sars_scaffold_chunk_sdf, rgroup, 8)
+    rmol.generate_conformers(num_conf=5)
+    rmol.remove_clashing_confs(prody.parsePDB(rec_7l10_final_path))
+
+    with patch(
+        "fegrow.receptor.create_mixed_system",
+        side_effect=lambda *args, **kwargs: kwargs["system"],
+    ) as mock_create:
+        optimise_in_receptor(
+            rmol,
+            receptor_file=rec_7l10_final_path,
+            ligand_force_field="openff",
+            ligand_intramolecular_mlp="custom-model",
+            mlp_potential_kwargs={"modelPath": "my.model"},
+            mlp_system_kwargs={"precision": "double"},
+            water_model=None,
+            platform_name="cpu",
+        )
+
+    kwargs = mock_create.call_args.kwargs
+    assert kwargs["name"] == "custom-model"
+    assert kwargs["charge"] == 0
+    assert kwargs["device"] == "cpu"
+    assert kwargs["potential_kwargs"] == {"modelPath": "my.model"}
+    assert kwargs["system_kwargs"] == {"precision": "double"}
+    assert len(kwargs["atoms"]) == rmol.GetNumAtoms()
+
+
+def test_optimise_in_receptor_positional_args_unchanged():
+    """The MLP kwargs are keyword-only, so old positional calls still bind as before."""
+    bound = inspect.signature(optimise_in_receptor).bind(
+        "lig", "rec.pdb", "openff", None, 0.6, 2.0
+    )
+    assert bound.arguments["sigma_scale_factor"] == 0.6
+    assert bound.arguments["relative_permittivity"] == 2.0

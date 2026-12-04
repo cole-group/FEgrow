@@ -1,174 +1,67 @@
-"""Functionality for working with ML force fields."""
+"""Load any OpenMM-ML machine-learned potential (MLP) for the ligand intramolecular energy."""
 
-from abc import ABC, abstractmethod
-import pooch
 import logging
-from typing import Literal
+import warnings
+from typing import Any, Optional
 
-from openff.toolkit import Molecule
-from openmmml import MLPotential as OMMMLPotential
+import openmm
+from openmm import app
+from openmmml import MLPotential
 
 logger = logging.getLogger(__name__)
 
-__all__ = [
-    "MLForceFieldName",
-    "ANI2X",
-    "MACEOFF23Small",
-    "MACEOFF23Medium",
-    "MACEOFF23Large",
-    "EGRET1",
-]
-
-_EGRET1_MODEL_URL = (
-    "https://github.com/rowansci/egret-public/raw/227d6641e6851"
-    "eb1037d48712462e4ce61c1518f/compiled_models/EGRET_1.model"
-)
-
-MLForceFieldName = Literal[
-    "ani2x",
-    "mace-off23-small",
-    "mace-off23-medium",
-    "mace-off23-large",
-    "egret-1",
-]
+__all__ = ["create_mixed_system"]
 
 
-def check_mace_installed() -> None:
-    """Check that mace-torch is installed."""
-    try:
-        import mace  # noqa: F401
+def create_mixed_system(
+    name: str,
+    topology: app.Topology,
+    system: openmm.System,
+    atoms: list[int],
+    charge: int,
+    device: Optional[str] = None,
+    potential_kwargs: Optional[dict[str, Any]] = None,
+    system_kwargs: Optional[dict[str, Any]] = None,
+) -> openmm.System:
+    """
+    Create a system where the MLP models the interactions between ``atoms``.
 
-    except ImportError:
-        msg = (
-            "Using a MACE force field requires the `mace_torch` package. "
-            "Please install it with `pip install mace-torch`."
-        )
-        raise ImportError(msg)
+    The ligand charge and the torch device are passed to ``createMixedSystem`` unless
+    ``system_kwargs`` already sets them. For ``name="ase"`` the charge is not passed:
+    give it in ``system_kwargs`` in the form the ASE calculator needs.
 
+    Args:
+        name:
+            Any model name known to the installed OpenMM-ML, for example "ani2x",
+            "mace-off23-small", "aimnet2", "aceff-2.0", "orb-v3-conservative-omol" or "ase".
+            You must install the packages that the chosen model needs (for example
+            ``mace-torch`` for MACE models): fegrow only installs what ANI-2x needs.
+            With "ase" you can use your own ASE calculator: give it as ``calculator``
+            in ``system_kwargs``.
+        topology: The topology of the full system.
+        system: The MM system.
+        atoms: The indices of the atoms modelled with the MLP.
+        charge: The total formal charge of ``atoms``.
+        device: The torch device, for example "cpu" or "cuda". None lets OpenMM-ML choose.
+        potential_kwargs:
+            Keyword arguments passed to ``openmmml.MLPotential``, for example ``modelPath``.
+        system_kwargs: Keyword arguments passed to ``MLPotential.createMixedSystem``.
+    """
+    system_kwargs = dict(system_kwargs or {})
 
-class MLForceField(ABC):
-    """Abstract base class for machine learning force fields."""
+    if device is not None:
+        system_kwargs.setdefault("device", device)
 
-    name: str
-    allowed_elements: frozenset[str]
-    allow_charged: bool = False
-
-    @classmethod
-    @abstractmethod
-    def get_potential(cls) -> OMMMLPotential:
-        """Get the OpenMM MLPotential for this force field."""
-
-    @classmethod
-    def _check_available(cls) -> None:
-        """Check if the force field is available and raise an error if not."""
-
-    @classmethod
-    def is_compatible_with_molecule(cls, molecule: Molecule) -> bool:
-        """
-        Check if the force field is compatible with the given molecule.
-
-        Args:
-            molecule (OFFMolecule): The molecule to check compatibility with.
-
-        Returns:
-            bool: True if compatible, False otherwise.
-        """
-        mol_elements = set(atom.symbol for atom in molecule.atoms)
-        if not mol_elements.issubset(cls.allowed_elements):
-            return False
-        # Work out the total formal charge
-        rdkit_mol = molecule.to_rdkit()
-        total_charge = sum(atom.GetFormalCharge() for atom in rdkit_mol.GetAtoms())
-        if not cls.allow_charged and total_charge != 0:
-            return False
-        return True
-
-
-class ANI2X(MLForceField):
-    name = "ani2x"
-    allowed_elements = frozenset(["H", "C", "N", "O", "S", "F", "Cl"])
-    allow_charged = False
-
-    @classmethod
-    def get_potential(cls) -> OMMMLPotential:
-        """Get the ANI2x potential."""
-        return OMMMLPotential(cls.name)
-
-
-class _MACE_BASE(MLForceField):
-    """Base class for MACE force fields."""
-
-    allowed_elements = frozenset(["C", "H", "N", "O", "S", "F", "Cl", "Br"])
-    allow_charged = False
-
-    @classmethod
-    def get_potential(cls) -> OMMMLPotential:
-        """Get the MACE potential."""
-
-        cls._check_available()
-
-        logger.warning(
-            "MACE models are distributed under the ASL which"
-            "does not permit commercial use."
+    if name != "ase":
+        system_kwargs.setdefault("charge", charge)
+    elif charge != 0:
+        warnings.warn(
+            "For ligand_intramolecular_mlp='ase', fegrow does not pass the ligand charge "
+            "to OpenMM-ML. Give it in mlp_system_kwargs in the form your calculator needs "
+            "(for example under 'info'). Note that this value is used for every ligand.",
+            UserWarning,
+            stacklevel=2,
         )
 
-        return OMMMLPotential(cls.name)
-
-    @staticmethod
-    def _check_available() -> None:
-        """Check if the MACE force field is available."""
-        check_mace_installed()
-
-
-class MACEOFF23Small(_MACE_BASE):
-    """MACE-OFF 23 Small force field."""
-
-    name = "mace-off23-small"
-
-
-class MACEOFF23Medium(_MACE_BASE):
-    """MACE-OFF 23 Medium force field."""
-
-    name = "mace-off23-medium"
-
-
-class MACEOFF23Large(_MACE_BASE):
-    """MACE-OFF 23 Large force field."""
-
-    name = "mace-off23-large"
-
-
-class EGRET1(MLForceField):
-    """EGRET-1 force field."""
-
-    name = "egret-1"
-    allowed_elements = frozenset(["C", "H", "N", "O", "S", "F", "Cl", "Br"])
-    allow_charged = False
-
-    @classmethod
-    def get_potential(cls) -> OMMMLPotential:
-        """Get the EGRET-1 potential."""
-
-        cls._check_available()
-
-        model_path = pooch.retrieve(
-            url=_EGRET1_MODEL_URL,
-            known_hash="e674f134fd463c11f78fab182419bed8e0b5e1485ca4cad006fd327f9b8bf1ca",
-            path=pooch.os_cache("fegrow"),
-        )
-
-        return OMMMLPotential("mace", modelPath=model_path)
-
-    @staticmethod
-    def _check_available() -> None:
-        """Check if the EGRET-1 MLP is available."""
-        check_mace_installed()
-
-
-AVAILABLE_ML_FORCE_FIELD_CLASSES: dict[MLForceFieldName, type[MLForceField]] = {
-    "ani2x": ANI2X,
-    "mace-off23-small": MACEOFF23Small,
-    "mace-off23-medium": MACEOFF23Medium,
-    "mace-off23-large": MACEOFF23Large,
-    "egret-1": EGRET1,
-}
+    potential = MLPotential(name, **(potential_kwargs or {}))
+    return potential.createMixedSystem(topology, system, atoms, **system_kwargs)

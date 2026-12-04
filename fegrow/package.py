@@ -151,7 +151,8 @@ class RMol(RInterface, rdkit.Chem.rdchem.Mol):
         """
         Enumerate the conformers inside of the receptor by employing
         a hybrid machine learning / molecular mechanics (ML/MM) approach
-        with MLPs such as MACE-OFF-23 and ANI2x.
+        with any OpenMM-ML potential, such as ANI-2x, MACE-OFF23 or AIMNet2
+        (see `fegrow.receptor.optimise_in_receptor` for all arguments).
 
         Open Force Field Parsley force field is used for intermolecular interactions with the receptor.
 
@@ -611,9 +612,9 @@ class ChemSpace:  # RInterface
                 "No Dask cluster configured. Creating a local cluster of threads. "
             )
             warnings.warn(
-                "ANI uses TORCHAni which is not threadsafe, leading to random SEGFAULTS. "
-                "mace-torch has the same issue. Use a Dask cluster with processes as a "
-                "work around (see the documentation for an example of this workaround)."
+                "TorchANI (used for ANI-2x) is not threadsafe, leading to random "
+                "SEGFAULTS. Other MLPs have not been tested with threads. To use an MLP, "
+                "use a Dask cluster with processes (see the documentation for an example)."
             )
 
             kwargs = {
@@ -1029,7 +1030,9 @@ class ChemSpace:  # RInterface
         minimum_conf_rms=0.5,
         penalty=pd.NA,
         al_ignore_penalty=True,
-        ligand_intramolecular_mlp="ani2x",
+        ligand_intramolecular_mlp=None,
+        mlp_potential_kwargs=None,
+        mlp_system_kwargs=None,
         **kwargs,
     ):
         """
@@ -1042,6 +1045,13 @@ class ChemSpace:  # RInterface
         :param minimum_conf_rms:
         :param penalty:
         :param al_ignore_penalty:
+        :param ligand_intramolecular_mlp: Any OpenMM-ML model name, or None for MM only.
+            You must install the packages that the chosen model needs (for example
+            `mace-torch` for MACE models): fegrow only installs what ANI-2x needs.
+            Use "ase" to supply your own ASE calculator, as
+            `mlp_system_kwargs={"calculator": calc}`.
+        :param mlp_potential_kwargs: Keyword arguments for `openmmml.MLPotential`.
+        :param mlp_system_kwargs: Keyword arguments for `MLPotential.createMixedSystem`.
         :param kwargs:
         :return:
         """
@@ -1123,6 +1133,9 @@ class ChemSpace:  # RInterface
                 minimum_conf_rms=minimum_conf_rms,
                 scoring_function=scoring_function,
                 gnina_gpu=gnina_gpu,
+                ligand_intramolecular_mlp=ligand_intramolecular_mlp,
+                mlp_potential_kwargs=mlp_potential_kwargs,
+                mlp_system_kwargs=mlp_system_kwargs,
                 **kwargs,
             )
 
@@ -1798,6 +1811,8 @@ def _evaluate_atomic(
     num_conf=50,
     minimum_conf_rms=0.5,
     ligand_intramolecular_mlp=None,
+    mlp_potential_kwargs=None,
+    mlp_system_kwargs=None,
     ani=None,
     platform="CPU",
     gnina_gpu=False,
@@ -1815,6 +1830,15 @@ def _evaluate_atomic(
     :return:
     """
     if full_evaluation is not None:
+        # only pass the newer MLP options when set, so older callbacks keep working
+        mlp_kwargs = {
+            k: v
+            for k, v in {
+                "mlp_potential_kwargs": mlp_potential_kwargs,
+                "mlp_system_kwargs": mlp_system_kwargs,
+            }.items()
+            if v is not None
+        }
         return full_evaluation(
             scaffold,
             h,
@@ -1827,6 +1851,7 @@ def _evaluate_atomic(
             ani=ani,
             platform="CPU",
             skip_optimisation=False,
+            **mlp_kwargs,
         )
 
     params = Chem.SmilesParserParams()
@@ -1850,6 +1875,8 @@ def _evaluate_atomic(
             receptor_file=pdb_filename,
             ligand_force_field="openff",
             ligand_intramolecular_mlp=ligand_intramolecular_mlp,
+            mlp_potential_kwargs=mlp_potential_kwargs,
+            mlp_system_kwargs=mlp_system_kwargs,
             sigma_scale_factor=0.8,
             relative_permittivity=4,
             water_model=None,

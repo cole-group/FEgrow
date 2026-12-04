@@ -1,5 +1,5 @@
 import pathlib
-from typing import Optional
+from typing import Any, Optional
 
 import dask
 import pandas as pd
@@ -8,7 +8,6 @@ from rdkit import Chem
 
 from fegrow import RMol
 from fegrow.receptor import ForceField
-from fegrow.mlp import MLForceFieldName
 
 
 class Settings(BaseModel):
@@ -30,10 +29,22 @@ class Settings(BaseModel):
         None,
         description="**DEPRECATED**: Use 'ligand_intramolecular_mlp' instead. This field is kept for backwards compatibility only.",
     )
-    ligand_intramolecular_mlp: Optional[MLForceFieldName] = Field(
+    ligand_intramolecular_mlp: Optional[str] = Field(
         None,
-        description="The machine learning force field that should be used for the ligand intramolecular interactions. "
+        description="The machine-learned potential used for the ligand intramolecular interactions. "
+        "Any OpenMM-ML model name can be used (e.g. 'ani2x', 'mace-off23-small', 'aimnet2', and others). "
+        "You must install the packages that the chosen model needs (e.g. 'mace-torch' for MACE models): "
+        "fegrow only installs what ANI-2x needs. "
         "If set to None, the molecular mechanics ligand_force_field is used for all ligand interactions. ",
+    )
+    mlp_potential_kwargs: dict[str, Any] = Field(
+        {},
+        description="Keyword arguments passed to openmmml.MLPotential, e.g. {'modelPath': 'my.model'}.",
+    )
+    mlp_system_kwargs: dict[str, Any] = Field(
+        {},
+        description="Keyword arguments passed to MLPotential.createMixedSystem. The ligand charge and a "
+        "device matching platform_name are passed by default and can be overridden here.",
     )
     sigma_scale_factor: float = Field(
         0.8,
@@ -71,8 +82,8 @@ class Settings(BaseModel):
                 "  - New: ligand_intramolecular_mlp='ani2x'\n\n"
                 "  - Old: use_ani=false\n"
                 "  - New: ligand_intramolecular_mlp=None\n\n"
-                "Available MLPs: 'ani2x', 'mace-off23-small', 'mace-off23-medium', "
-                "'mace-off23-large', 'egret-1'"
+                "Any OpenMM-ML model name can be used, e.g. 'ani2x', 'mace-off23-small', "
+                "'aimnet2' or others."
             )
 
 
@@ -108,6 +119,8 @@ def score_ligand(
         receptor_file=receptor,
         ligand_force_field=settings.ligand_force_field,
         ligand_intramolecular_mlp=settings.ligand_intramolecular_mlp,
+        mlp_potential_kwargs=settings.mlp_potential_kwargs,
+        mlp_system_kwargs=settings.mlp_system_kwargs,
         sigma_scale_factor=settings.sigma_scale_factor,
         relative_permittivity=settings.relative_permittivity,
         water_model=settings.water_model,
